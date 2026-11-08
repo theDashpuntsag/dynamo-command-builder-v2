@@ -1,7 +1,9 @@
 import {
   customQueryCmdInputSch,
+  customQueryCmdInputWithoutTableSch,
   decodeDynamoValue,
   dynamoReadQueryRequestSch,
+  dynamoReadQueryRequestWithoutTableSch,
   type CustomQueryCmdInput,
   type DynamoAttrType,
   type DynamoFilterOperator,
@@ -9,6 +11,11 @@ import {
   type QueryKeyValue,
   type QuerySortCondition,
 } from '@/types';
+
+/** Parsed query options for callers that supply the table separately. */
+export type CustomQueryInputWithoutTableName = Omit<CustomQueryCmdInput, 'tableName'>;
+
+export type QueryRequestOptions = { omitTableName: boolean };
 
 type TokenState = {
   names: Record<string, string>;
@@ -85,6 +92,7 @@ export type ApiGatewayQueryEvent = {
  * // input.partitionKeys: { status: 'ACTIVE' }
  * ```
  *
+ * @param options Set `omitTableName: true` when the caller supplies the table separately.
  * @param event An API Gateway-compatible event containing optional query parameters.
  * @param defaultInput Query input returned when the event has no query parameters.
  * @returns Validated `customQueryCmdInputSch` input.
@@ -92,8 +100,24 @@ export type ApiGatewayQueryEvent = {
  */
 export function getCustomQueryInputFromApiGatewayEvent(
   event: ApiGatewayQueryEvent,
-  defaultInput: CustomQueryCmdInput
-): CustomQueryCmdInput {
+  defaultInput: CustomQueryInputWithoutTableName,
+  options: { omitTableName: true }
+): CustomQueryInputWithoutTableName;
+export function getCustomQueryInputFromApiGatewayEvent(
+  event: ApiGatewayQueryEvent,
+  defaultInput: CustomQueryCmdInput,
+  options?: { omitTableName: false }
+): CustomQueryCmdInput;
+export function getCustomQueryInputFromApiGatewayEvent(
+  event: ApiGatewayQueryEvent,
+  defaultInput: CustomQueryInputWithoutTableName,
+  options: QueryRequestOptions
+): CustomQueryInputWithoutTableName;
+export function getCustomQueryInputFromApiGatewayEvent(
+  event: ApiGatewayQueryEvent,
+  defaultInput: CustomQueryInputWithoutTableName,
+  options?: QueryRequestOptions
+): CustomQueryInputWithoutTableName {
   const queryStringParameters = event.queryStringParameters;
   const hasQueryStringParameters =
     queryStringParameters !== null &&
@@ -101,10 +125,14 @@ export function getCustomQueryInputFromApiGatewayEvent(
     Object.values(queryStringParameters).some((value) => value !== undefined);
 
   if (!hasQueryStringParameters) {
+    if (options?.omitTableName) {
+      const { tableName: _tableName, ...queryInput } = defaultInput as CustomQueryCmdInput;
+      return customQueryCmdInputWithoutTableSch.parse(queryInput);
+    }
     return customQueryCmdInputSch.parse(defaultInput);
   }
 
-  return convertDynamoReadQueryRequestToCustomQueryInput(queryStringParameters);
+  return convertDynamoReadQueryRequest(queryStringParameters, options ?? { omitTableName: false });
 }
 
 /**
@@ -128,7 +156,7 @@ export function getCustomQueryInputFromApiGatewayEvent(
  *
  * @example Convert raw HTTP query parameters
  * ```ts
- * const input = convertDynamoReadQueryRequestToCustomQueryInput({
+ * const input = convertDynamoReadQueryRequest({
  *   operation: 'QUERY',
  *   table: 'Orders',
  *   index: 'byTenantAndDate',
@@ -159,13 +187,37 @@ export function getCustomQueryInputFromApiGatewayEvent(
  * // }
  * ```
  *
+ * @example Supply the table in the caller
+ * ```ts
+ * const queryOptions = convertDynamoReadQueryRequest(
+ *   { pkAttr1Name: 'customerId', pkAttr1Value: 'customer-1' },
+ *   { omitTableName: true }
+ * );
+ * const commandInput = { ...queryOptions, tableName: 'Orders' };
+ * ```
+ *
+ * @param options Set `omitTableName: true` to ignore the request table and omit tableName from the result.
  * @param input Raw or previously parsed `dynamoReadQueryRequestSch` input.
  * @returns Validated input for `buildValidatedQueryCommand`.
  * @throws If the request is invalid, represents a SCAN, repeats a key name, or contains an invalid typed value.
  */
-export function convertDynamoReadQueryRequestToCustomQueryInput(input: unknown): CustomQueryCmdInput {
+export function convertDynamoReadQueryRequest(
+  input: unknown,
+  options: { omitTableName: true }
+): CustomQueryInputWithoutTableName;
+export function convertDynamoReadQueryRequest(input: unknown, options?: { omitTableName: false }): CustomQueryCmdInput;
+export function convertDynamoReadQueryRequest(
+  input: unknown,
+  options: QueryRequestOptions
+): CustomQueryInputWithoutTableName;
+export function convertDynamoReadQueryRequest(
+  input: unknown,
+  options?: QueryRequestOptions
+): CustomQueryInputWithoutTableName {
   try {
-    const parsed = dynamoReadQueryRequestSch.parse(input);
+    const parsed = options?.omitTableName
+      ? dynamoReadQueryRequestWithoutTableSch.parse(input)
+      : dynamoReadQueryRequestSch.parse(input);
 
     if (parsed.operation !== 'QUERY') {
       throw new Error('Only QUERY requests can be converted to custom query-command input.');
@@ -241,8 +293,9 @@ export function convertDynamoReadQueryRequestToCustomQueryInput(input: unknown):
       filters.push(toFilterExpression(nameToken, operator, valueToken, secondValueToken));
     }
 
-    return customQueryCmdInputSch.parse({
-      tableName: parsed.table,
+    const schema = options?.omitTableName ? customQueryCmdInputWithoutTableSch : customQueryCmdInputSch;
+    return schema.parse({
+      ...(!options?.omitTableName && { tableName: parsed.table }),
       partitionKeys,
       sortKeys,
       filterJoin: parsed.filterJoin,
@@ -265,26 +318,10 @@ export function convertDynamoReadQueryRequestToCustomQueryInput(input: unknown):
 }
 
 /**
- * Provides a short alias for convertDynamoReadQueryRequestToCustomQueryInput.
- *
- * ### Process Flow:
- * 1. Forward the input to the same query-request converter.
- * 2. Return its validated command input without changing behavior.
- *
- * @param input - Raw or previously parsed DynamoDB read-query request.
- * @returns Validated custom query-command input.
- * @throws If request parsing, typed-value decoding, or query validation fails.
- *
- * @example
- * ```ts
- * const input = convertDynamoReadQueryRequest({
- *   operation: 'QUERY', table: 'Orders',
- *   pkAttr1Name: 'customerId', pkAttr1Value: 'customer-1',
- * });
- * // input.partitionKeys: { customerId: 'customer-1' }
- * ```
+ * Compatibility alias for {@link convertDynamoReadQueryRequest}.
+ * @deprecated Use `convertDynamoReadQueryRequest` instead.
  */
-export const convertDynamoReadQueryRequest = convertDynamoReadQueryRequestToCustomQueryInput;
+export const convertDynamoReadQueryRequestToCustomQueryInput = convertDynamoReadQueryRequest;
 
 /**
  * Converts a parsed API sort comparator and native values into a query sort condition.

@@ -102,117 +102,123 @@ export const dynamoSortingSch = z.preprocess(
 export type DynamoSorting = z.infer<typeof dynamoSortingSch>;
 
 // ------------------------------ Single Query/Scan request schema  ----------------------------------------------------
-export const dynamoReadQueryRequestSch = z
-  .preprocess(
-    normalizeNullFilterValues,
-    z
-      .object({
-        operation: readOperationSch.default('QUERY'),
-        // Query target
-        table: z.string().trim().min(1),
-        index: optStringSch,
-        region: optStringSch,
-        tab: optStringSch,
-        maximize: stringBooleanSch.optional(),
+function createDynamoReadQueryRequestSchema<T extends z.ZodType>(tableSchema: T) {
+  return z
+    .preprocess(
+      normalizeNullFilterValues,
+      z
+        .object({
+          operation: readOperationSch.default('QUERY'),
+          // Query target
+          table: tableSchema,
+          index: optStringSch,
+          region: optStringSch,
+          tab: optStringSch,
+          maximize: stringBooleanSch.optional(),
 
-        // Partition-key attributes
-        pkAttr1Name: optStringSch,
-        pkAttr1Value: optStringSch,
-        pkAttr1ValueType: dynamoKeyAttrTypeSch.optional(),
+          // Partition-key attributes
+          pkAttr1Name: optStringSch,
+          pkAttr1Value: optStringSch,
+          pkAttr1ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        pkAttr2Name: optStringSch,
-        pkAttr2Value: optStringSch,
-        pkAttr2ValueType: dynamoKeyAttrTypeSch.optional(),
+          pkAttr2Name: optStringSch,
+          pkAttr2Value: optStringSch,
+          pkAttr2ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        pkAttr3Name: optStringSch,
-        pkAttr3Value: optStringSch,
-        pkAttr3ValueType: dynamoKeyAttrTypeSch.optional(),
+          pkAttr3Name: optStringSch,
+          pkAttr3Value: optStringSch,
+          pkAttr3ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        pkAttr4Name: optStringSch,
-        pkAttr4Value: optStringSch,
-        pkAttr4ValueType: dynamoKeyAttrTypeSch.optional(),
+          pkAttr4Name: optStringSch,
+          pkAttr4Value: optStringSch,
+          pkAttr4ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        // Sort-key attributes
-        skAttr1Name: optStringSch,
-        skAttr1Condition: dynamoSortOperatorSch.optional(),
-        skAttr1Value: optStringSch,
-        skAttr1Value2: optStringSch,
-        skAttr1ValueType: dynamoKeyAttrTypeSch.optional(),
+          // Sort-key attributes
+          skAttr1Name: optStringSch,
+          skAttr1Condition: dynamoSortOperatorSch.optional(),
+          skAttr1Value: optStringSch,
+          skAttr1Value2: optStringSch,
+          skAttr1ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        skAttr2Name: optStringSch,
-        skAttr2Condition: dynamoSortOperatorSch.optional(),
-        skAttr2Value: optStringSch,
-        skAttr2Value2: optStringSch,
-        skAttr2ValueType: dynamoKeyAttrTypeSch.optional(),
+          skAttr2Name: optStringSch,
+          skAttr2Condition: dynamoSortOperatorSch.optional(),
+          skAttr2Value: optStringSch,
+          skAttr2Value2: optStringSch,
+          skAttr2ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        skAttr3Name: optStringSch,
-        skAttr3Condition: dynamoSortOperatorSch.optional(),
-        skAttr3Value: optStringSch,
-        skAttr3Value2: optStringSch,
-        skAttr3ValueType: dynamoKeyAttrTypeSch.optional(),
+          skAttr3Name: optStringSch,
+          skAttr3Condition: dynamoSortOperatorSch.optional(),
+          skAttr3Value: optStringSch,
+          skAttr3Value2: optStringSch,
+          skAttr3ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        skAttr4Name: optStringSch,
-        skAttr4Condition: dynamoSortOperatorSch.optional(),
-        skAttr4Value: optStringSch,
-        skAttr4Value2: optStringSch,
-        skAttr4ValueType: dynamoKeyAttrTypeSch.optional(),
+          skAttr4Name: optStringSch,
+          skAttr4Condition: dynamoSortOperatorSch.optional(),
+          skAttr4Value: optStringSch,
+          skAttr4Value2: optStringSch,
+          skAttr4ValueType: dynamoKeyAttrTypeSch.optional(),
 
-        // Filter attributes
-        filterJoin: z.enum(['AND', 'OR']).default('AND'),
+          // Filter attributes
+          filterJoin: z.enum(['AND', 'OR']).default('AND'),
 
-        filterAttr1Name: optStringSch,
-        filterAttr1Condition: dynamoFilterOperatorSch.optional(),
-        filterAttr1ValueType: dynamoAttrTypeSch.optional(),
-        filterAttr1Value: filterValueSch,
-        filterAttr1Value2: optStringSch,
+          filterAttr1Name: optStringSch,
+          filterAttr1Condition: dynamoFilterOperatorSch.optional(),
+          filterAttr1ValueType: dynamoAttrTypeSch.optional(),
+          filterAttr1Value: filterValueSch,
+          filterAttr1Value2: optStringSch,
 
-        filterAttr2Name: optStringSch,
-        filterAttr2Condition: dynamoFilterOperatorSch.optional(),
-        filterAttr2ValueType: dynamoAttrTypeSch.optional(),
-        filterAttr2Value: filterValueSch,
-        filterAttr2Value2: optStringSch,
+          filterAttr2Name: optStringSch,
+          filterAttr2Condition: dynamoFilterOperatorSch.optional(),
+          filterAttr2ValueType: dynamoAttrTypeSch.optional(),
+          filterAttr2Value: filterValueSch,
+          filterAttr2Value2: optStringSch,
 
-        filterAttr3Name: optStringSch,
-        filterAttr3Condition: dynamoFilterOperatorSch.optional(),
-        filterAttr3ValueType: dynamoAttrTypeSch.optional(),
-        filterAttr3Value: filterValueSch,
-        filterAttr3Value2: optStringSch,
+          filterAttr3Name: optStringSch,
+          filterAttr3Condition: dynamoFilterOperatorSch.optional(),
+          filterAttr3ValueType: dynamoAttrTypeSch.optional(),
+          filterAttr3Value: filterValueSch,
+          filterAttr3Value2: optStringSch,
 
-        filterAttr4Name: optStringSch,
-        filterAttr4Condition: dynamoFilterOperatorSch.optional(),
-        filterAttr4ValueType: dynamoAttrTypeSch.optional(),
-        filterAttr4Value: filterValueSch,
-        filterAttr4Value2: optStringSch,
+          filterAttr4Name: optStringSch,
+          filterAttr4Condition: dynamoFilterOperatorSch.optional(),
+          filterAttr4ValueType: dynamoAttrTypeSch.optional(),
+          filterAttr4Value: filterValueSch,
+          filterAttr4Value2: optStringSch,
 
-        filterAttr5Name: optStringSch,
-        filterAttr5Condition: dynamoFilterOperatorSch.optional(),
-        filterAttr5ValueType: dynamoAttrTypeSch.optional(),
-        filterAttr5Value: filterValueSch,
-        filterAttr5Value2: optStringSch,
+          filterAttr5Name: optStringSch,
+          filterAttr5Condition: dynamoFilterOperatorSch.optional(),
+          filterAttr5ValueType: dynamoAttrTypeSch.optional(),
+          filterAttr5Value: filterValueSch,
+          filterAttr5Value2: optStringSch,
 
-        // Read, pagination and Scan options
-        sorting: dynamoSortingSch,
-        limit: optIntSch.pipe(z.number().positive().optional()),
-        consistentRead: stringBooleanSch.optional(),
-        lastEvaluatedKey: lastEvaluatedKeySch,
-        segment: optIntSch.pipe(z.number().nonnegative().optional()),
-        totalSegments: optIntSch.pipe(z.number().positive().max(1_000_000).optional()),
-        projectionExpression: optStringSch,
-        expressionAttributeNames: z.record(z.string().min(1), z.string().min(1)).optional(),
-        select: z.enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT']).optional(),
-        returnConsumedCapacity: returnConsumedCapacityOptionsSch.optional(),
-      })
-      .strict()
-  )
-  .superRefine((params, ctx) => {
-    validateOperationParams(params, ctx);
-    validatePartitionKeyParams(params, ctx);
-    validateSortKeyParams(params, ctx);
-    validateFilterParams(params, ctx);
-    validateQueryFilterKeyUsage(params, ctx);
-    validateParallelScanParams(params, ctx);
-    validateProjectionParams(params, ctx);
-  });
+          // Read, pagination and Scan options
+          sorting: dynamoSortingSch,
+          limit: optIntSch.pipe(z.number().positive().optional()),
+          consistentRead: stringBooleanSch.optional(),
+          lastEvaluatedKey: lastEvaluatedKeySch,
+          segment: optIntSch.pipe(z.number().nonnegative().optional()),
+          totalSegments: optIntSch.pipe(z.number().positive().max(1_000_000).optional()),
+          projectionExpression: optStringSch,
+          expressionAttributeNames: z.record(z.string().min(1), z.string().min(1)).optional(),
+          select: z.enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT']).optional(),
+          returnConsumedCapacity: returnConsumedCapacityOptionsSch.optional(),
+        })
+        .strict()
+    )
+    .superRefine((params, ctx) => {
+      validateOperationParams(params, ctx);
+      validatePartitionKeyParams(params, ctx);
+      validateSortKeyParams(params, ctx);
+      validateFilterParams(params, ctx);
+      validateQueryFilterKeyUsage(params, ctx);
+      validateParallelScanParams(params, ctx);
+      validateProjectionParams(params, ctx);
+    });
+}
+
+export const dynamoReadQueryRequestSch = createDynamoReadQueryRequestSchema(z.string().trim().min(1));
+/** Query parameter validation for callers that own table selection. */
+export const dynamoReadQueryRequestWithoutTableSch = createDynamoReadQueryRequestSchema(z.unknown().optional());
 
 export type DynamoReadQueryRequest = z.infer<typeof dynamoReadQueryRequestSch>;
 

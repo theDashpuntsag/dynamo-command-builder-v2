@@ -1,6 +1,6 @@
 {
   "name": "dynamo-craft",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Type-safe command builders for the AWS SDK for JavaScript v3 DynamoDB DocumentClient.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

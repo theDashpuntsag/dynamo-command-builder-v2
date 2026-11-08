@@ -7,9 +7,12 @@ import {
   getCustomQueryInputFromApiGatewayEvent,
 } from '../query-request';
 
-describe('convertDynamoReadQueryRequestToCustomQueryInput', () => {
+describe('convertDynamoReadQueryRequest', () => {
+  it('preserves the previous name as an alias', () => {
+    expect(convertDynamoReadQueryRequestToCustomQueryInput).toBe(convertDynamoReadQueryRequest);
+  });
   it('converts typed composite keys and filters', () => {
-    const input = convertDynamoReadQueryRequestToCustomQueryInput({
+    const input = convertDynamoReadQueryRequest({
       operation: 'QUERY',
       table: 'Orders',
       index: 'byTenantRegionAndDate',
@@ -58,7 +61,7 @@ describe('convertDynamoReadQueryRequestToCustomQueryInput', () => {
   });
 
   it('preserves projection aliases and avoids filter-token collisions', () => {
-    const input = convertDynamoReadQueryRequestToCustomQueryInput({
+    const input = convertDynamoReadQueryRequest({
       operation: 'QUERY',
       table: 'Orders',
       pkAttr1Name: 'customerId',
@@ -97,14 +100,12 @@ describe('convertDynamoReadQueryRequestToCustomQueryInput', () => {
   });
 
   it('rejects scan requests', () => {
-    expect(() => convertDynamoReadQueryRequestToCustomQueryInput({ operation: 'SCAN', table: 'Orders' })).toThrow(
-      'Only QUERY requests'
-    );
+    expect(() => convertDynamoReadQueryRequest({ operation: 'SCAN', table: 'Orders' })).toThrow('Only QUERY requests');
   });
 
   it('rejects duplicate key attribute names', () => {
     expect(() =>
-      convertDynamoReadQueryRequestToCustomQueryInput({
+      convertDynamoReadQueryRequest({
         operation: 'QUERY',
         table: 'Orders',
         pkAttr1Name: 'id',
@@ -117,7 +118,7 @@ describe('convertDynamoReadQueryRequestToCustomQueryInput', () => {
 
   it('rejects pkAttr2 when pkAttr1 is missing', () => {
     expect(() =>
-      convertDynamoReadQueryRequestToCustomQueryInput({
+      convertDynamoReadQueryRequest({
         operation: 'QUERY',
         table: 'Orders',
         pkAttr2Name: 'region',
@@ -202,6 +203,51 @@ describe('getCustomQueryInputFromApiGatewayEvent', () => {
         { queryStringParameters: null },
         { tableName: 'Orders', partitionKeys: {} }
       )
+    ).toThrow();
+  });
+});
+
+describe('caller-owned table selection', () => {
+  const params = { pkAttr1Name: 'id', pkAttr1Value: 'order-1', limit: '25' };
+  const options = { omitTableName: true } as const;
+
+  it.each([undefined, 'UntrustedTable', ''])('omits the table regardless of request table: %j', (table) => {
+    const input = convertDynamoReadQueryRequest({ ...params, table }, options);
+    expect(input).not.toHaveProperty('tableName');
+    expect(input).toMatchObject({ partitionKeys: { id: 'order-1' }, limit: 25 });
+    expect(buildValidatedQueryCommand({ ...input, tableName: 'Orders' })).toMatchObject({ TableName: 'Orders' });
+  });
+
+  it('supports event parameters without a table', () => {
+    const input = getCustomQueryInputFromApiGatewayEvent(
+      { queryStringParameters: params },
+      { partitionKeys: { id: 'default' } },
+      options
+    );
+    expect(input).not.toHaveProperty('tableName');
+    expect(input.partitionKeys).toEqual({ id: 'order-1' });
+  });
+
+  it.each([{}, { queryStringParameters: null }, { queryStringParameters: {} }])(
+    'validates table-free defaults: %j',
+    (event) => {
+      const input = getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: { id: 'default' } }, options);
+      expect(input).not.toHaveProperty('tableName');
+      expect(input.partitionKeys).toEqual({ id: 'default' });
+      expect(input.consistentRead).toBe(false);
+      expect(() => getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: {} }, options)).toThrow();
+    }
+  );
+
+  it('continues requiring a table by default', () => {
+    expect(() => convertDynamoReadQueryRequest(params)).toThrow();
+  });
+
+  it('retains key and projection validation without a table', () => {
+    expect(() => convertDynamoReadQueryRequest({ limit: '25' }, options)).toThrow();
+    expect(() => convertDynamoReadQueryRequest({ ...params, select: 'SPECIFIC_ATTRIBUTES' }, options)).toThrow();
+    expect(() =>
+      getCustomQueryInputFromApiGatewayEvent({}, { partitionKeys: { id: '1' }, select: 'SPECIFIC_ATTRIBUTES' }, options)
     ).toThrow();
   });
 });

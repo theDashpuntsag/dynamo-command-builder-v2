@@ -423,54 +423,60 @@ const queryFilterConditionSch = z.union([
   z.object({ notExists: z.literal(true) }).strict(),
 ]);
 
-export const customQueryCmdInputSch = z
-  .object({
-    tableName: trimmedRequiredStringSch,
-    indexName: trimmedRequiredStringSch.optional(),
-    partitionKeys: queryPartitionKeysSch,
-    sortKeys: querySortKeysSch.default({}),
-    filters: z.record(z.string().min(1), queryFilterConditionSch).optional(),
-    filterJoin: z.enum(['AND', 'OR']).default('AND'),
-    attributes: z.array(projectionAttributeSch).min(1).optional(),
-    filterExpression: optStringSch,
-    projectionExpression: optStringSch,
-    expressionAttributeNames: expressionNamesSch.optional(),
-    expressionAttributeValues: expressionValuesSch.optional(),
-    exclusiveStartKey: dynamoPaginationKeySch.optional(),
-    limit: z.number().int().positive().optional(),
-    consistentRead: z.boolean().default(false),
-    scanIndexForward: z.boolean().default(true),
-    select: z.enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT']).optional(),
-    returnConsumedCapacity: returnConsumedCapacityOptionsSch.default('NONE'),
-  })
-  .strict()
-  .superRefine((input, ctx) => {
-    const hasProjection = input.projectionExpression !== undefined || input.attributes !== undefined;
+function createCustomQueryCmdInputSchema<T extends z.ZodType>(tableNameSchema: T) {
+  return z
+    .object({
+      tableName: tableNameSchema,
+      indexName: trimmedRequiredStringSch.optional(),
+      partitionKeys: queryPartitionKeysSch,
+      sortKeys: querySortKeysSch.default({}),
+      filters: z.record(z.string().min(1), queryFilterConditionSch).optional(),
+      filterJoin: z.enum(['AND', 'OR']).default('AND'),
+      attributes: z.array(projectionAttributeSch).min(1).optional(),
+      filterExpression: optStringSch,
+      projectionExpression: optStringSch,
+      expressionAttributeNames: expressionNamesSch.optional(),
+      expressionAttributeValues: expressionValuesSch.optional(),
+      exclusiveStartKey: dynamoPaginationKeySch.optional(),
+      limit: z.number().int().positive().optional(),
+      consistentRead: z.boolean().default(false),
+      scanIndexForward: z.boolean().default(true),
+      select: z.enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT']).optional(),
+      returnConsumedCapacity: returnConsumedCapacityOptionsSch.default('NONE'),
+    })
+    .strict()
+    .superRefine((input, ctx) => {
+      const hasProjection = input.projectionExpression !== undefined || input.attributes !== undefined;
 
-    if (hasProjection && input.select !== undefined && input.select !== 'SPECIFIC_ATTRIBUTES') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['select'],
-        message: 'ProjectionExpression requires Select to be SPECIFIC_ATTRIBUTES or omitted.',
-      });
-    }
+      if (hasProjection && input.select !== undefined && input.select !== 'SPECIFIC_ATTRIBUTES') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['select'],
+          message: 'ProjectionExpression requires Select to be SPECIFIC_ATTRIBUTES or omitted.',
+        });
+      }
 
-    if (input.select === 'SPECIFIC_ATTRIBUTES' && !hasProjection) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['projectionExpression'],
-        message: 'SPECIFIC_ATTRIBUTES requires projectionExpression.',
-      });
-    }
+      if (input.select === 'SPECIFIC_ATTRIBUTES' && !hasProjection) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['projectionExpression'],
+          message: 'SPECIFIC_ATTRIBUTES requires projectionExpression.',
+        });
+      }
 
-    if (input.select === 'ALL_PROJECTED_ATTRIBUTES' && !input.indexName) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['select'],
-        message: 'ALL_PROJECTED_ATTRIBUTES requires indexName.',
-      });
-    }
-  });
+      if (input.select === 'ALL_PROJECTED_ATTRIBUTES' && !input.indexName) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['select'],
+          message: 'ALL_PROJECTED_ATTRIBUTES requires indexName.',
+        });
+      }
+    });
+}
+
+export const customQueryCmdInputSch = createCustomQueryCmdInputSchema(trimmedRequiredStringSch);
+/** Validates query options while requiring table selection to remain with the caller. */
+export const customQueryCmdInputWithoutTableSch = createCustomQueryCmdInputSchema(z.never().optional());
 
 export type QueryKeyValue = z.infer<typeof queryKeyValueSch>;
 export type QuerySortCondition = z.infer<typeof querySortConditionSch>;
