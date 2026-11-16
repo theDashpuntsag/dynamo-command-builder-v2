@@ -30,10 +30,11 @@ The examples below assume those imports. Each example can be used independently.
 
 `operation` defaults to `QUERY`. These functions reject `SCAN`.
 
-| Option                                | Request table                      | Return type                                                                                |
-| ------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------ |
-| Omitted or `{ omitTableName: false }` | Required as `table`                | `CustomQueryCmdInput`, including `tableName`                                               |
-| `{ omitTableName: true }`             | Ignored, whether present or absent | `CustomQueryInputWithoutTableName`, equivalent to `Omit<CustomQueryCmdInput, 'tableName'>` |
+The converter returns `CustomQueryCmdInput` when the request includes `table`, and
+`CustomBriefQueryCmdInput` when it omits `table`. The event helper selects the
+return shape from `defaultInput`: include `tableName` for full input, or omit it
+for brief input. In brief mode, the event helper ignores the request's `table`.
+Neither function takes an options argument.
 
 Omitting the table does not omit the index. You can use `index` in either mode.
 
@@ -71,7 +72,7 @@ const commandInput = buildValidatedQueryCommand(directInput);
 
 ## 2. Without a table, without an index: caller owns the table
 
-Pass `{ omitTableName: true }`. The fallback can also omit `tableName`. Add the fixed table after parsing.
+Omit `table` from the request and `tableName` from the fallback. Add the fixed table after parsing.
 
 ```ts
 const params = {
@@ -79,14 +80,11 @@ const params = {
   pkAttr1Value: 'customer-1',
 };
 
-const directInput = convertDynamoReadQueryRequest(params, {
-  omitTableName: true,
-});
+const directInput = convertDynamoReadQueryRequest(params);
 
 const eventInput = getCustomQueryInputFromApiGatewayEvent(
   { queryStringParameters: params },
-  { partitionKeys: { customerId: 'default-customer' } },
-  { omitTableName: true }
+  { partitionKeys: { customerId: 'default-customer' } }
 );
 
 // Both results omit tableName and indexName.
@@ -141,14 +139,11 @@ const params = {
   pkAttr1Value: 'ACTIVE',
 };
 
-const directInput = convertDynamoReadQueryRequest(params, {
-  omitTableName: true,
-});
+const directInput = convertDynamoReadQueryRequest(params);
 
 const eventInput = getCustomQueryInputFromApiGatewayEvent(
   { queryStringParameters: params },
-  { indexName: 'byStatus', partitionKeys: { status: 'PENDING' } },
-  { omitTableName: true }
+  { indexName: 'byStatus', partitionKeys: { status: 'PENDING' } }
 );
 
 // Both results omit tableName and include:
@@ -201,7 +196,7 @@ const eventInput = getCustomQueryInputFromApiGatewayEvent(
 const commandInput = buildValidatedQueryCommand(directInput);
 ```
 
-For caller-owned table selection, remove `table` from `params`, remove `tableName` from the event fallback, and pass `{ omitTableName: true }` to either function. The four partition attributes and `indexName` are preserved.
+For caller-owned table selection, remove `table` from `params`, remove `tableName` from the event fallback, and call either function without options. The four partition attributes and `indexName` are preserved.
 
 ## 6. Index with one partition attribute and four sort attributes
 
@@ -228,9 +223,7 @@ const params = {
   skAttr4ValueType: 'N',
 };
 
-const directInput = convertDynamoReadQueryRequest(params, {
-  omitTableName: true,
-});
+const directInput = convertDynamoReadQueryRequest(params);
 
 const eventInput = getCustomQueryInputFromApiGatewayEvent(
   { queryStringParameters: params },
@@ -243,8 +236,7 @@ const eventInput = getCustomQueryInputFromApiGatewayEvent(
       day: 8,
       sequence: { between: [100, 200] },
     },
-  },
-  { omitTableName: true }
+  }
 );
 
 // Both results omit tableName and include:
@@ -262,7 +254,7 @@ const commandInput = buildValidatedQueryCommand({
 });
 ```
 
-To include the table during parsing, add `table: 'Orders'` to `params`, add `tableName: 'Orders'` to the fallback, and omit the options argument.
+To include the table during parsing, add `table: 'Orders'` to `params`, add `tableName: 'Orders'` to the fallback.
 
 ## 7. Missing parameters and fallback behavior
 
@@ -275,8 +267,7 @@ const input = getCustomQueryInputFromApiGatewayEvent(
     indexName: 'byStatus',
     partitionKeys: { status: 'ACTIVE' },
     limit: 25,
-  },
-  { omitTableName: true }
+  }
 );
 
 // input has no tableName, and includes:

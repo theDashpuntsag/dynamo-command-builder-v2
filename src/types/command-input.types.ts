@@ -341,6 +341,7 @@ export type CustomPutCmdInput = z.input<typeof customPutCmdInputSch>;
 
 // --------------------------------------- Query command schemas -------------------------------------------------------
 const queryKeyValueSch = dynamoKeyValueSch;
+export type QueryKeyValue = z.infer<typeof queryKeyValueSch>;
 
 const queryPartitionKeysSch = z
   .record(z.string().min(1), queryKeyValueSch)
@@ -365,6 +366,7 @@ const querySortConditionSch = z.union([
       message: 'beginsWith binary values must not be empty.',
     }),
 ]);
+export type QuerySortCondition = z.infer<typeof querySortConditionSch>;
 
 const querySortKeysSch = z.record(z.string().min(1), querySortConditionSch).superRefine((keys, ctx) => {
   validateQueryKeyRecord(keys, 0, 4, ctx);
@@ -422,6 +424,7 @@ const queryFilterConditionSch = z.union([
   z.object({ exists: z.literal(true) }).strict(),
   z.object({ notExists: z.literal(true) }).strict(),
 ]);
+export type QueryFilterCondition = z.infer<typeof queryFilterConditionSch>;
 
 function createCustomQueryCmdInputSchema<T extends z.ZodType>(tableNameSchema: T) {
   return z
@@ -475,13 +478,13 @@ function createCustomQueryCmdInputSchema<T extends z.ZodType>(tableNameSchema: T
 }
 
 export const customQueryCmdInputSch = createCustomQueryCmdInputSchema(trimmedRequiredStringSch);
+export type CustomQueryCmdInput = z.input<typeof customQueryCmdInputSch>;
+
+export const customBriefQueryCmdInputSch = createCustomQueryCmdInputSchema(z.never().optional());
+export type CustomBriefQueryCmdInput = z.input<typeof customBriefQueryCmdInputSch>;
+
 /** Validates query options while requiring table selection to remain with the caller. */
 export const customQueryCmdInputWithoutTableSch = createCustomQueryCmdInputSchema(z.never().optional());
-
-export type QueryKeyValue = z.infer<typeof queryKeyValueSch>;
-export type QuerySortCondition = z.infer<typeof querySortConditionSch>;
-export type QueryFilterCondition = z.infer<typeof queryFilterConditionSch>;
-export type CustomQueryCmdInput = z.input<typeof customQueryCmdInputSch>;
 
 function validateQueryKeyRecord(
   keys: Record<string, unknown>,

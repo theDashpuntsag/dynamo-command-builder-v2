@@ -217,8 +217,8 @@ function createDynamoReadQueryRequestSchema<T extends z.ZodType>(tableSchema: T)
 }
 
 export const dynamoReadQueryRequestSch = createDynamoReadQueryRequestSchema(z.string().trim().min(1));
-/** Query parameter validation for callers that own table selection. */
-export const dynamoReadQueryRequestWithoutTableSch = createDynamoReadQueryRequestSchema(z.unknown().optional());
+/** Query parameter validation for requests without a table. */
+export const dynamoReadQueryRequestWithoutTableSch = createDynamoReadQueryRequestSchema(z.never().optional());
 
 export type DynamoReadQueryRequest = z.infer<typeof dynamoReadQueryRequestSch>;
 

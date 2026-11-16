@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
+
+import type { CustomBriefQueryCmdInput, CustomQueryCmdInput } from '../../types';
 
 import { buildValidatedQueryCommand } from '../../command/query-command';
 import {
@@ -209,10 +211,9 @@ describe('getCustomQueryInputFromApiGatewayEvent', () => {
 
 describe('caller-owned table selection', () => {
   const params = { pkAttr1Name: 'id', pkAttr1Value: 'order-1', limit: '25' };
-  const options = { omitTableName: true } as const;
 
-  it.each([undefined, 'UntrustedTable', ''])('omits the table regardless of request table: %j', (table) => {
-    const input = convertDynamoReadQueryRequest({ ...params, table }, options);
+  it('omits the table when the request has no table', () => {
+    const input = convertDynamoReadQueryRequest(params);
     expect(input).not.toHaveProperty('tableName');
     expect(input).toMatchObject({ partitionKeys: { id: 'order-1' }, limit: 25 });
     expect(buildValidatedQueryCommand({ ...input, tableName: 'Orders' })).toMatchObject({ TableName: 'Orders' });
@@ -221,8 +222,7 @@ describe('caller-owned table selection', () => {
   it('supports event parameters without a table', () => {
     const input = getCustomQueryInputFromApiGatewayEvent(
       { queryStringParameters: params },
-      { partitionKeys: { id: 'default' } },
-      options
+      { partitionKeys: { id: 'default' } }
     );
     expect(input).not.toHaveProperty('tableName');
     expect(input.partitionKeys).toEqual({ id: 'order-1' });
@@ -231,23 +231,70 @@ describe('caller-owned table selection', () => {
   it.each([{}, { queryStringParameters: null }, { queryStringParameters: {} }])(
     'validates table-free defaults: %j',
     (event) => {
-      const input = getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: { id: 'default' } }, options);
+      const input = getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: { id: 'default' } });
       expect(input).not.toHaveProperty('tableName');
       expect(input.partitionKeys).toEqual({ id: 'default' });
       expect(input.consistentRead).toBe(false);
-      expect(() => getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: {} }, options)).toThrow();
+      expect(() => getCustomQueryInputFromApiGatewayEvent(event, { partitionKeys: {} })).toThrow();
     }
   );
 
-  it('continues requiring a table by default', () => {
-    expect(() => convertDynamoReadQueryRequest(params)).toThrow();
+  it('rejects an invalid supplied table', () => {
+    expect(() => convertDynamoReadQueryRequest({ ...params, table: '' })).toThrow();
   });
 
   it('retains key and projection validation without a table', () => {
-    expect(() => convertDynamoReadQueryRequest({ limit: '25' }, options)).toThrow();
-    expect(() => convertDynamoReadQueryRequest({ ...params, select: 'SPECIFIC_ATTRIBUTES' }, options)).toThrow();
+    expect(() => convertDynamoReadQueryRequest({ limit: '25' })).toThrow();
+    expect(() => convertDynamoReadQueryRequest({ ...params, select: 'SPECIFIC_ATTRIBUTES' })).toThrow();
     expect(() =>
-      getCustomQueryInputFromApiGatewayEvent({}, { partitionKeys: { id: '1' }, select: 'SPECIFIC_ATTRIBUTES' }, options)
+      getCustomQueryInputFromApiGatewayEvent({}, { partitionKeys: { id: '1' }, select: 'SPECIFIC_ATTRIBUTES' })
     ).toThrow();
+  });
+});
+
+describe('brief query input inference', () => {
+  const briefDefault: CustomBriefQueryCmdInput = { partitionKeys: { id: 'default' } };
+  const fullDefault: CustomQueryCmdInput = { ...briefDefault, tableName: 'Orders' };
+
+  it('preserves full and brief return types', () => {
+    expectTypeOf(
+      convertDynamoReadQueryRequest({ table: 'Orders', pkAttr1Name: 'id', pkAttr1Value: '1' })
+    ).toEqualTypeOf<CustomQueryCmdInput>();
+    expectTypeOf(getCustomQueryInputFromApiGatewayEvent({}, fullDefault)).toEqualTypeOf<CustomQueryCmdInput>();
+    expectTypeOf(getCustomQueryInputFromApiGatewayEvent({}, briefDefault)).toEqualTypeOf<CustomBriefQueryCmdInput>();
+    expectTypeOf(
+      convertDynamoReadQueryRequest({ pkAttr1Name: 'id', pkAttr1Value: '1' })
+    ).toEqualTypeOf<CustomBriefQueryCmdInput>();
+  });
+
+  it.each([{}, { queryStringParameters: null }, { queryStringParameters: {} }])(
+    'infers brief mode for missing parameters: %j',
+    (event) => {
+      const result = getCustomQueryInputFromApiGatewayEvent(event, briefDefault);
+      expect(result).not.toHaveProperty('tableName');
+      expect(result.partitionKeys).toEqual({ id: 'default' });
+    }
+  );
+
+  it('infers brief mode for supplied parameters and ignores the request table', () => {
+    const result = getCustomQueryInputFromApiGatewayEvent(
+      { queryStringParameters: { table: 'UntrustedTable', pkAttr1Name: 'id', pkAttr1Value: '1' } },
+      briefDefault
+    );
+    expect(result).not.toHaveProperty('tableName');
+    expect(result.partitionKeys).toEqual({ id: '1' });
+  });
+
+  it('requires a request table when the default selects full input', () => {
+    expect(() =>
+      getCustomQueryInputFromApiGatewayEvent(
+        { queryStringParameters: { pkAttr1Name: 'id', pkAttr1Value: '1' } },
+        fullDefault
+      )
+    ).toThrow();
+  });
+
+  it('retains validation for inferred brief defaults', () => {
+    expect(() => getCustomQueryInputFromApiGatewayEvent({}, { partitionKeys: {} })).toThrow();
   });
 });
