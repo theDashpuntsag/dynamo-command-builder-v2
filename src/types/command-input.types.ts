@@ -531,7 +531,7 @@ function areQueryKeyValuesCompatible(left: QueryKeyValue, right: QueryKeyValue):
 
 // --------------------------------------- Scan command schemas --------------------------------------------------------
 
-export const customScanCmdInputSch = z
+const scanCmdInputBaseSch = z
   .object({
     tableName: trimmedRequiredStringSch,
     indexName: trimmedRequiredStringSch.optional(),
@@ -551,65 +551,72 @@ export const customScanCmdInputSch = z
     totalSegments: z.number().int().min(1).max(1_000_000).optional(),
     returnConsumedCapacity: returnConsumedCapacityOptionsSch.default('NONE'),
   })
-  .strict()
-  .superRefine((input, ctx) => {
-    if ([input.filter, input.filters, input.filterExpression].filter((value) => value !== undefined).length > 1) {
-      ctx.addIssue({ code: 'custom', message: 'Use only one of filter, filters, or filterExpression.' });
-    }
-    if (input.filterJoin !== undefined && input.filters === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['filterJoin'], message: 'filterJoin requires filters.' });
-    }
+  .strict();
 
-    // Both properties are required for parallel scans.
-    const hasSegment = input.segment !== undefined;
-    const hasTotalSegments = input.totalSegments !== undefined;
+const briefScanCmdInputBaseSch = scanCmdInputBaseSch.omit({ tableName: true });
 
-    if (hasSegment !== hasTotalSegments) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [hasSegment ? 'totalSegments' : 'segment'],
-        message: 'Segment and totalSegments must be provided together.',
-      });
-    }
+function validateScanCmdInput(input: z.output<typeof briefScanCmdInputBaseSch>, ctx: z.RefinementCtx) {
+  if ([input.filter, input.filters, input.filterExpression].filter((value) => value !== undefined).length > 1) {
+    ctx.addIssue({ code: 'custom', message: 'Use only one of filter, filters, or filterExpression.' });
+  }
+  if (input.filterJoin !== undefined && input.filters === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['filterJoin'], message: 'filterJoin requires filters.' });
+  }
 
-    if (hasSegment && hasTotalSegments && input.segment! >= input.totalSegments!) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['segment'],
-        message: 'Segment must be less than totalSegments.',
-      });
-    }
+  // Both properties are required for parallel scans.
+  const hasSegment = input.segment !== undefined;
+  const hasTotalSegments = input.totalSegments !== undefined;
 
-    // ProjectionExpression and Select must be compatible.
-    const hasProjection = input.projectionExpression !== undefined || input.attributes !== undefined;
-    if (hasProjection) {
-      if (input.select !== undefined && input.select !== 'SPECIFIC_ATTRIBUTES') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['select'],
-          message: 'ProjectionExpression requires Select to be SPECIFIC_ATTRIBUTES or omitted.',
-        });
-      }
-    }
+  if (hasSegment !== hasTotalSegments) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [hasSegment ? 'totalSegments' : 'segment'],
+      message: 'Segment and totalSegments must be provided together.',
+    });
+  }
 
-    if (input.select === 'SPECIFIC_ATTRIBUTES' && !hasProjection) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['projectionExpression'],
-        message: 'SPECIFIC_ATTRIBUTES requires projectionExpression.',
-      });
-    }
+  if (hasSegment && hasTotalSegments && input.segment! >= input.totalSegments!) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['segment'],
+      message: 'Segment must be less than totalSegments.',
+    });
+  }
 
-    if (input.select === 'ALL_PROJECTED_ATTRIBUTES' && !input.indexName) {
+  // ProjectionExpression and Select must be compatible.
+  const hasProjection = input.projectionExpression !== undefined || input.attributes !== undefined;
+  if (hasProjection) {
+    if (input.select !== undefined && input.select !== 'SPECIFIC_ATTRIBUTES') {
       ctx.addIssue({
         code: 'custom',
         path: ['select'],
-        message: 'ALL_PROJECTED_ATTRIBUTES requires indexName.',
+        message: 'ProjectionExpression requires Select to be SPECIFIC_ATTRIBUTES or omitted.',
       });
     }
-  });
+  }
 
+  if (input.select === 'SPECIFIC_ATTRIBUTES' && !hasProjection) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['projectionExpression'],
+      message: 'SPECIFIC_ATTRIBUTES requires projectionExpression.',
+    });
+  }
+
+  if (input.select === 'ALL_PROJECTED_ATTRIBUTES' && !input.indexName) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['select'],
+      message: 'ALL_PROJECTED_ATTRIBUTES requires indexName.',
+    });
+  }
+}
+
+export const customScanCmdInputSch = scanCmdInputBaseSch.superRefine(validateScanCmdInput);
 export type CustomScanCmdInput = z.input<typeof customScanCmdInputSch>;
+
+export const customBriefScanCmdInputSch = briefScanCmdInputBaseSch.superRefine(validateScanCmdInput);
+export type CustomBriefScanCmdInput = z.input<typeof customBriefScanCmdInputSch>;
 
 // --------------------------------------- Transact get command schemas ------------------------------------------------
 export const customTransactGetItemSch = z

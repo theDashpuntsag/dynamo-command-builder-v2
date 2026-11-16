@@ -11,6 +11,8 @@ import {
   customTransactGetCmdInputSch,
   customTransactWriteCmdInputSch,
   customQueryCmdInputSch,
+  customScanCmdInputSch,
+  customBriefScanCmdInputSch,
 } from '../command-input.types';
 import {
   dynamoGetRequestSch,
@@ -26,6 +28,29 @@ import { convertDynamoReadQueryRequest } from '../../utils/query-request';
 import { buildValidatedQueryCommand } from '../../command/query-command';
 import { buildValidatedBatchGetCommand } from '../../command/batch-get-command';
 import { buildValidatedBatchWriteCommandInput } from '../../command/batch-write-command';
+
+describe('scan schemas', () => {
+  it('requires a table name only for the full schema', () => {
+    expect(customScanCmdInputSch.safeParse({}).success).toBe(false);
+    expect(customScanCmdInputSch.safeParse({ tableName: 'Orders' }).success).toBe(true);
+    expect(customBriefScanCmdInputSch.parse({})).toMatchObject({
+      consistentRead: false,
+      returnConsumedCapacity: 'NONE',
+    });
+    expect(customBriefScanCmdInputSch.safeParse({ tableName: 'Orders' }).success).toBe(false);
+  });
+
+  it.each([
+    ['full', customScanCmdInputSch, { tableName: 'Orders' }],
+    ['brief', customBriefScanCmdInputSch, {}],
+  ] as const)('preserves scan refinements for the %s schema', (_name, schema, base) => {
+    expect(schema.safeParse({ ...base, segment: 1 }).success).toBe(false);
+    expect(schema.safeParse({ ...base, segment: 1, totalSegments: 1 }).success).toBe(false);
+    expect(schema.safeParse({ ...base, segment: 0, totalSegments: 1 }).success).toBe(true);
+    expect(schema.safeParse({ ...base, select: 'SPECIFIC_ATTRIBUTES' }).success).toBe(false);
+    expect(schema.safeParse({ ...base, filterJoin: 'AND' }).success).toBe(false);
+  });
+});
 
 const keySchemas = [
   { name: 'Get', parse: (key: unknown) => customGetCmdInputSch.safeParse({ tableName: 'Orders', key }) },
